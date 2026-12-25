@@ -27,6 +27,29 @@ jobs:
             echo "DIR=$(dirname "$FOUND")" >> "$GITHUB_ENV"
           fi
 
+      # Maven Central GitHub serwerlerini käwagt çäklendirýär, şonuň üçin ilki aýna ulanylýar.
+      - name: Ýükleme çeşmelerini taýýarla
+        run: |
+          cat > "$DIR/settings.gradle" <<'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositories {
+                  google()
+                  maven { url 'https://maven-central.storage-download.googleapis.com/maven2/' }
+                  mavenCentral()
+              }
+          }
+          rootProject.name = "NurUc"
+          include ':app'
+          EOF
+
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
@@ -39,8 +62,19 @@ jobs:
 
       - name: APK ýasa
         run: |
-          gradle -p "$DIR" assembleDebug --stacktrace
-          cp "$DIR/app/build/outputs/apk/debug/app-debug.apk" "$GITHUB_WORKSPACE/NurUc.apk"
+          set -o pipefail
+          for i in 1 2 3; do
+            if gradle -p "$DIR" assembleDebug 2>&1 | tee build.log; then
+              cp "$DIR/app/build/outputs/apk/debug/app-debug.apk" "$GITHUB_WORKSPACE/NurUc.apk"
+              exit 0
+            fi
+            echo "Synanyşyk $i başa barmady"
+            if [ "$i" -lt 3 ]; then sleep 30; fi
+          done
+          # Ýalňyşlygyň sebäbini logyň iň soňunda gaýtalaýarys.
+          echo "========== SEBÄBI =========="
+          grep -E -A30 "What went wrong|^e: |error:" build.log | head -n 60
+          exit 1
 
       - uses: actions/upload-artifact@v6
         with:
