@@ -1,0 +1,55 @@
+name: APK
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+
+      # Taslama açylan görnüşde-de, NurUc.zip görnüşinde-de bolup biler.
+      - name: Taslamany tap
+        run: |
+          if [ -f settings.gradle ]; then
+            echo "DIR=$PWD" >> "$GITHUB_ENV"
+          else
+            ZIP=$(find . -maxdepth 1 -name '*.zip' | head -n 1)
+            if [ -z "$ZIP" ]; then echo "::error::NurUc.zip tapylmady"; exit 1; fi
+            unzip -q "$ZIP" -d "$RUNNER_TEMP/src"
+            FOUND=$(find "$RUNNER_TEMP/src" -name settings.gradle | head -n 1)
+            if [ -z "$FOUND" ]; then echo "::error::zip içinde settings.gradle ýok"; exit 1; fi
+            echo "DIR=$(dirname "$FOUND")" >> "$GITHUB_ENV"
+          fi
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v6
+        with:
+          gradle-version: '8.9'
+          cache-disabled: true
+
+      - name: APK ýasa
+        run: |
+          gradle -p "$DIR" assembleDebug --stacktrace
+          cp "$DIR/app/build/outputs/apk/debug/app-debug.apk" "$GITHUB_WORKSPACE/NurUc.apk"
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: NurUc-apk
+          path: NurUc.apk
+
+      - name: Release çykar (telefondan göni ýüklemek üçin)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v1.0.${{ github.run_number }}-${{ github.run_attempt }}" NurUc.apk \
+            --title "NurUç v1.0.${{ github.run_number }}" --notes "Taýýar APK" --target "$GITHUB_SHA"
